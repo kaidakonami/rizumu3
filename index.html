@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>本格音ゲー（BGM同期）</title>
+<style>
+body {
+    margin: 0;
+    background: #111;
+    color: white;
+    font-family: sans-serif;
+    text-align: center;
+}
+
+#game {
+    position: relative;
+    width: 320px;
+    height: 500px;
+    margin: auto;
+    background: #222;
+    display: flex;
+    overflow: hidden;
+}
+
+.lane {
+    flex: 1;
+    border: 1px solid #444;
+    position: relative;
+}
+
+.note {
+    position: absolute;
+    width: 80%;
+    left: 10%;
+    height: 20px;
+    background: cyan;
+    border-radius: 8px;
+}
+
+.hold {
+    position: absolute;
+    width: 80%;
+    left: 10%;
+    background: orange;
+    border-radius: 8px;
+}
+
+#judgeLine {
+    position: absolute;
+    bottom: 80px;
+    width: 100%;
+    height: 5px;
+    background: yellow;
+}
+
+button {
+    width: 70px;
+    height: 60px;
+    margin: 5px;
+    font-size: 20px;
+}
+
+#ui { margin: 10px; }
+</style>
+</head>
+<body>
+
+<h2>🎵 音ゲー（BGM同期）</h2>
+
+<div id="ui">
+Score: <span id="score">0</span> |
+Combo: <span id="combo">0</span> |
+<span id="judge">---</span>
+</div>
+
+<div id="game">
+    <div class="lane"></div>
+    <div class="lane"></div>
+    <div class="lane"></div>
+    <div class="lane"></div>
+    <div id="judgeLine"></div>
+</div>
+
+<div>
+    <button ontouchstart="hit(0)" onmousedown="hit(0)">D</button>
+    <button ontouchstart="hit(1)" onmousedown="hit(1)">F</button>
+    <button ontouchstart="hit(2)" onmousedown="hit(2)">J</button>
+    <button ontouchstart="hit(3)" onmousedown="hit(3)">K</button>
+</div>
+
+<button onclick="startGame()">▶ START</button>
+
+<audio id="bgm" src="bgm.mp3"></audio>
+
+<script>
+const lanes = document.querySelectorAll(".lane");
+const bgm = document.getElementById("bgm");
+
+let notes = [];
+let score = 0;
+let combo = 0;
+let holding = [false,false,false,false];
+
+const chart = [
+    {time:1000, lane:0},
+    {time:1500, lane:1},
+    {time:2000, lane:2},
+    {time:2500, lane:3},
+    {time:3000, lane:1, hold:1000},
+    {time:4500, lane:2},
+    {time:5000, lane:0},
+];
+
+let startTime;
+
+function startGame(){
+    bgm.play();
+    startTime = Date.now();
+}
+
+function spawn(noteData){
+    const el = document.createElement("div");
+
+    if(noteData.hold){
+        el.className="hold";
+        el.style.height = noteData.hold/5 + "px";
+    }else{
+        el.className="note";
+    }
+
+    el.style.top="0px";
+    lanes[noteData.lane].appendChild(el);
+
+    notes.push({
+        el,
+        lane: noteData.lane,
+        y:0,
+        hit:false,
+        hold:noteData.hold||0
+    });
+}
+
+function update(){
+    const now = Date.now() - startTime;
+
+    chart.forEach(n=>{
+        if(!n.spawned && now >= n.time){
+            spawn(n);
+            n.spawned = true;
+        }
+    });
+
+    for(let i=notes.length-1;i>=0;i--){
+        let n = notes[i];
+        n.y += 4;
+        n.el.style.top = n.y+"px";
+
+        if(n.hit && n.hold && holding[n.lane]){
+            score += 1;
+        }
+
+        if(n.y > 500){
+            if(!n.hit){
+                combo = 0;
+                judge("MISS");
+            }
+            n.el.remove();
+            notes.splice(i,1);
+        }
+    }
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("combo").textContent = combo;
+
+    requestAnimationFrame(update);
+}
+
+function hit(lane){
+    holding[lane] = true;
+
+    for(let i=0;i<notes.length;i++){
+        let n = notes[i];
+        if(n.lane !== lane) continue;
+
+        let diff = Math.abs(n.y - 400);
+
+        if(diff < 25 && !n.hit){
+            if(n.hold){
+                n.hit = true;
+                combo++;
+                judge("HOLD");
+            }else{
+                score += 100;
+                combo++;
+                judge("PERFECT");
+                n.el.remove();
+                notes.splice(i,1);
+            }
+            return;
+        }
+    }
+
+    combo = 0;
+    judge("MISS");
+}
+
+function judge(text){
+    document.getElementById("judge").textContent = text;
+}
+
+document.addEventListener("touchend", ()=>holding=[false,false,false,false]);
+document.addEventListener("mouseup", ()=>holding=[false,false,false,false]);
+
+update();
+</script>
+
+</body>
+</html>
